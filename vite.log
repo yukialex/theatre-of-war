@@ -1,0 +1,10 @@
+
+  VITE v5.4.21  ready in 183 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+8:03:20 AM [vite] page reload src/main.ts
+8:04:49 AM [vite] page reload src/main.ts
+8:06:20 AM [vite] vite.config.ts changed, restarting server...
+8:06:20 AM [vite] server restarted.
+8:07:53 AM [vite] hmr update /src/ui/style.css

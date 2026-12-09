@@ -195,7 +195,7 @@ describe('air units', () => {
     s.capturedThisTurn = ['pol'];
     const f = add(s, 'ftr', 'GE', 'ger');
     expect(no(s, { t: 'move', units: [f.id], path: ['pol'] })).toMatch(/captured this turn/);
-    s = ok(s, { t: 'move', units: [f.id], path: ['bal'] });
+    s = ok(s, { t: 'move', units: [f.id], path: ['ita'] });
   });
   it('planes left without a landing place crash at the end of non-combat movement', () => {
     let s = blank('GE', 'nonCombatMove');

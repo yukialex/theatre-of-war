@@ -63,7 +63,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--gold);
 .buy { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; padding: 6px; border-radius: 6px; background: var(--paper2); }
 .buy .nm { font-weight: 700; line-height: 1.1; }
 .buy .st { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; }
-.log { margin: 6px 0 0; padding-left: 16px; font-size: 13px; max-height: 220px; overflow: auto; }
+.log { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 13px; max-height: 220px; overflow: auto; }
 .log li { margin: 1px 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(560px, 92vw); padding: 10px 16px; border-radius: 8px; background: #2a1d12; color: #f6ecd2; box-shadow: 0 6px 20px #0008; z-index: 30; font-weight: 600; }
 .toast[hidden] { display: none; }
@@ -112,3 +112,8 @@ label.opt input { width: 18px; height: 18px; margin-top: 2px; }
   .main { grid-template-columns: minmax(0, 1fr); }
   .boardwrap { height: 64vh; }
 }
+
+.seg { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid #8c7a4c; }
+.seg button { border: 0; border-radius: 0; box-shadow: none; padding: 4px 10px; background: var(--paper2); }
+.seg button.on { background: #3d3326; color: #fff; }
+.players .row { padding: 3px 0; }

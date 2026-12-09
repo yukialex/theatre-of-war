@@ -7,7 +7,7 @@ import { spaceName } from '../engine/board';
 import { pieceIcon } from './pieces';
 import { rollHtml } from './dice';
 
-export interface BattleUi { chosen: Set<number>; rolls: DiceRoll[]; animate: boolean }
+export interface BattleUi { chosen: Set<number>; rolls: DiceRoll[]; animate: boolean; computer?: string }
 
 const COLS = [0, 1, 2, 3, 4, 5];
 
@@ -52,6 +52,7 @@ export function battleHtml(s: GameState, b: Battle, ui: BattleUi): string {
   } else {
     controls = `<div class="btns"><button class="go" data-b="roll">${b.step === 'start' ? 'Start the battle' : 'Roll dice'}</button><button data-b="close">Later</button></div>`;
   }
+  if (ui.computer && b.step !== 'done') controls = `<p class="mut"><b>${ui.computer}</b></p>`;
   const rolls = ui.rolls.length ? ui.rolls : b.rolls.slice(-2);
   return `<h2>${b.kind === 'sbr' ? 'Bombing raid on' : 'Battle for'} ${spaceName(b.at)}</h2>
     <p class="mut">${b.round ? `Round ${b.round}. ` : ''}Each piece rolls one die and hits on its column number or less. Hits are simultaneous: units hit by the attacker sit on the casualty line and still fire back this round.</p>

@@ -8,9 +8,16 @@ import { MapView } from './ui/mapview';
 import { POWER_COLOR, pieceDefs, pieceIcon } from './ui/pieces';
 import { battleHtml, type BattleUi } from './ui/battle';
 import { rollHtml } from './ui/dice';
+import { actor, aiStep } from './ai/ai';
 
 // ---------- state ----------
 const SAVE_KEY = 'tow-classic-v1';
+const CTRL_KEY = 'tow-players-v1';
+type Ctrl = Record<Power, 'human' | 'ai'>;
+let ctrl: Ctrl = { SU: 'human', GE: 'ai', UK: 'human', JP: 'ai', US: 'human' };
+try { ctrl = { ...ctrl, ...JSON.parse(localStorage.getItem(CTRL_KEY) ?? '{}') }; } catch { /* keep defaults */ }
+const ai = { queue: [] as Command[], timer: 0, paused: false, fast: false };
+const isAi = (p: Power) => ctrl[p] === 'ai';
 let G: GameState;
 let history: GameState[] = [];
 const ui = {
@@ -84,7 +91,7 @@ function handleEvents(ev: GameEvent[]) {
   for (const e of ev) if (e.kind === 'destroyed' && ui.battle === null) toast(e.text);
   for (const e of ev) if (e.kind === 'tech' || e.kind === 'victory') toast(e.text);
 }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch { /* storage may be unavailable */ } }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); localStorage.setItem(CTRL_KEY, JSON.stringify(ctrl)); } catch { /* storage may be unavailable */ } }
 function resetSelection() { ui.sel = null; ui.counts = {}; ui.cargo = false; ui.sbr = false; ui.placeType = null; ui.targets = new Map(); }
 
 // ---------- selection and legal destinations ----------
@@ -158,6 +165,7 @@ function placeTargets(): Set<string> {
 function selectSpace(id: string, type?: UnitType) {
   const p = currentPower(G);
   ui.info = id;
+  if (isAi(actor(G))) { render(); return; }
   if (G.phase === 'combatMove' || G.phase === 'nonCombatMove') {
     const mine = G.units.filter(u => u.at === id && u.owner === p && movable(u));
     ui.sel = mine.length ? id : null;
@@ -171,6 +179,7 @@ function selectSpace(id: string, type?: UnitType) {
   render();
 }
 function clickSpace(id: string) {
+  if (isAi(actor(G))) { ui.info = id; render(); return; }
   if (G.phase === 'place' && ui.placeType) {
     if (exec({ t: 'place', type: ui.placeType, at: id })) { if (!(G.purchases[ui.placeType] ?? 0)) ui.placeType = null; render(); }
     return;
@@ -196,7 +205,7 @@ board.addEventListener('pointerdown', e => {
   const pc = (e.target as Element).closest('.piece');
   const s = pc?.getAttribute('data-s'), o = pc?.getAttribute('data-o') as Power | null, t = pc?.getAttribute('data-t') as UnitType | null;
   drag = { x: e.clientX, y: e.clientY, l: board.scrollLeft, t: board.scrollTop, moved: false };
-  if (s && t && o === currentPower(G) && (G.phase === 'combatMove' || G.phase === 'nonCombatMove')) {
+  if (s && t && o === currentPower(G) && !isAi(o) && (G.phase === 'combatMove' || G.phase === 'nonCombatMove')) {
     drag.piece = { s, type: t };
     selectSpace(s, t);
     board.setPointerCapture(e.pointerId);
@@ -256,6 +265,38 @@ function render() {
   }).join('') + `<p class="mut">Axis economic victory: ${nationalProduction(G, 'GE') + nationalProduction(G, 'JP')} of 84.</p>`;
   $('log').innerHTML = G.log.slice(-60).reverse().map(l => `<li><b style="color:${POWER_COLOR[l.power]}">${l.power}</b> ${esc(l.text)}</li>`).join('');
   if (ui.battle !== null) renderBattle();
+  else if (G.decision && !isAi(G.decision.by)) openBattle(G.decision.battle);
+  pump();
+}
+
+// ---------- computer players ----------
+function pump() {
+  clearTimeout(ai.timer);
+  if (!G || G.winner || ai.paused || !$('dlgOv').hidden || !isAi(actor(G))) return;
+  const b = ui.battle !== null ? G.battles.find(x => x.id === ui.battle) : null;
+  // a finished battle stays on screen for a moment before the computer moves on
+  const wait = ai.fast ? 80 : b?.step === 'done' ? 1400 : ui.battle !== null ? 1100 : 420;
+  ai.timer = window.setTimeout(aiMove, wait);
+}
+function aiMove() {
+  if (!$('dlgOv').hidden || ai.paused || !isAi(actor(G))) return;
+  const open = ui.battle !== null ? G.battles.find(x => x.id === ui.battle) : null;
+  if (open?.step === 'done' && !G.decision) { closeBattle(); return; }
+  const before = currentPower(G), round = G.round;
+  const r = aiStep(G, ai.queue);
+  if (!r) { ai.paused = true; toast('The computer could not find a move. Play this phase by hand, then resume it from the side panel.'); render(); return; }
+  ai.queue = r.queue; history = [];
+  const cmd = r.cmd;
+  if (cmd.t === 'battleStep' && ui.battle !== cmd.battle) { ui.battle = cmd.battle; ui.bui = { chosen: new Set(), rolls: [], animate: false }; $('battleOv').hidden = false; }
+  G = r.state;
+  handleEvents(r.events);
+  if (cmd.t === 'move') ui.info = cmd.path[cmd.path.length - 1];
+  else if (cmd.t === 'unload') ui.info = cmd.to;
+  else if (cmd.t === 'place') ui.info = cmd.at;
+  if (G.phase !== 'combat' && ui.battle !== null && !G.decision) { ui.battle = null; $('battleOv').hidden = true; }
+  save();
+  if (currentPower(G) !== before || G.round !== round) newTurn();
+  render();
 }
 
 function stepper(action: string, key: string, n: number, label = '') {
@@ -315,9 +356,15 @@ function renderPanel(p: Power) {
     h += `<p class="mut">Ending the turn collects ${G.owner[CAPITAL[p]] === p ? nationalProduction(G, p) : 0} IPCs.${left.length ? ' Units not placed are lost.' : ''}</p>`;
     h += `<div class="btns"><button class="go" data-a="end">End turn</button></div>`;
   }
-  if (G.decision && ui.battle === null) h = `<p><b>${describeDecision(G.decision)}</b></p><div class="btns"><button class="go" data-a="fight" data-k="${G.decision.battle}">Open the battle board</button></div>` + h;
-  $('panel').innerHTML = h;
+  if (!G.winner && isAi(actor(G))) h = `<h2>${POWER_NAME[actor(G)]} <span class="mut">(computer)</span></h2>
+    <p>${ai.paused ? 'Paused.' : 'Playing its turn…'} <span class="mut">${PHASES.find(([ph]) => ph.includes(G.phase))?.[1] ?? ''}</span></p>
+    <div class="btns"><button data-a="aipause">${ai.paused ? 'Resume' : 'Pause'}</button><button data-a="aispeed">${ai.fast ? 'Normal speed' : 'Fast'}</button></div>`;
+  else if (!G.winner && isAi(currentPower(G))) h = `<h2>${POWER_NAME[currentPower(G)]} <span class="mut">(computer)</span></h2>
+    <p><b>${G.decision ? describeDecision(G.decision) : ''}</b></p><div class="btns">${G.decision ? `<button class="go" data-a="fight" data-k="${G.decision.battle}">Open the battle board</button>` : ''}</div>`;
+  else if (G.decision && ui.battle === null) h = `<p><b>${describeDecision(G.decision)}</b></p><div class="btns"><button class="go" data-a="fight" data-k="${G.decision.battle}">Open the battle board</button></div>` + h;
+  if (h !== lastPanel) { $('panel').innerHTML = h; lastPanel = h; }
 }
+let lastPanel = '';
 function selectionHtml(p: Power): string {
   if (!ui.sel) return '<p class="mut">Tap a space with your pieces, or drag a piece.</p>';
   const here = G.units.filter(u => u.at === ui.sel && u.owner === p);
@@ -376,6 +423,8 @@ $('panel').addEventListener('click', e => {
     case 'rocket': { const [f, t] = k.split('|'); exec({ t: 'rocket', from: f, target: t }); break; }
     case 'ptype': ui.placeType = k as Buyable; render(); break;
     case 'new': showMenu(); break;
+    case 'aipause': ai.paused = !ai.paused; render(); break;
+    case 'aispeed': ai.fast = !ai.fast; render(); break;
     case 'end': endPhase(); break;
   }
 });
@@ -396,6 +445,8 @@ function openBattle(id: number) {
 function renderBattle() {
   const b = G.battles.find(x => x.id === ui.battle);
   if (!b) { closeBattle(); return; }
+  const who = G.decision?.battle === b.id ? G.decision.by : b.attacker;
+  ui.bui.computer = isAi(who) ? `${POWER_NAME[who]} (computer) is ${G.decision ? 'deciding' : 'rolling'}…` : undefined;
   $('battleDlg').innerHTML = battleHtml(G, b, ui.bui);
   ui.bui.animate = false;
 }
@@ -403,13 +454,14 @@ function closeBattle() {
   ui.battle = null; $('battleOv').hidden = true;
   const next = G.battles.find(b => b.step !== 'done' && (!b.dependsOn || G.battles.find(x => x.id === b.dependsOn)?.step === 'done'));
   render();
-  if (next && G.phase === 'combat') openBattle(next.id);
+  if (next && G.phase === 'combat' && !isAi(currentPower(G))) openBattle(next.id);
 }
 $('battleDlg').addEventListener('click', e => {
   const el = (e.target as Element).closest('[data-b], [data-u]') as HTMLElement | null;
   if (!el) return;
   const b = G.battles.find(x => x.id === ui.battle)!;
   const d = G.decision;
+  if (isAi(actor(G)) && el.dataset.b !== 'close') return;
   if (el.dataset.u) {
     if (!d || (d.kind !== 'casualties' && d.kind !== 'aaCasualties')) return;
     const id = Number(el.dataset.u);
@@ -436,11 +488,14 @@ function newTurn() {
   resetSelection(); ui.sideRolls = []; history = []; ui.info = null;
   if (G.winner) return;
   const p = currentPower(G);
+  ai.queue = [];
+  if (isAi(p)) { toast(`${POWER_NAME[p]} (computer) is playing.`); return; }
+  if (TURN_ORDER.filter(q => !isAi(q)).length < 2) { focusPower(p); toast(`Your turn: ${POWER_NAME[p]}, round ${G.round}.`); return; }
   $('dlg').innerHTML = `<h2 style="color:${POWER_COLOR[p]}">${POWER_NAME[p]}</h2><p>Round ${G.round}. Pass the device to the ${POWER_NAME[p]} player.</p>
     <p class="mut">Treasury ${G.ipc[p]} IPCs · production ${nationalProduction(G, p)}${G.tech[p].length ? ' · weapons: ' + G.tech[p].map(t => TECH_NAME[t]).join(', ') : ''}</p>
     <div class="btns"><button class="go" id="go">Start turn</button></div>`;
   $('dlgOv').hidden = false;
-  $('go').onclick = () => { $('dlgOv').hidden = true; focusPower(p); };
+  $('go').onclick = () => { $('dlgOv').hidden = true; focusPower(p); pump(); };
 }
 function focusPower(p: Power) {
   const cap = TERRITORY[CAPITAL[p]];
@@ -455,6 +510,9 @@ function showMenu() {
   $('dlg').innerHTML = `<h2>Theatre of War 1942</h2>
     <p>Spring 1942. Five powers fight for the world: the Soviet Union, Germany, the United Kingdom, Japan and the United States, in that order. Players take turns at this device, moving their own pieces.</p>
     <p class="mut">The Allies win by capturing both Germany and Japan. The Axis win by holding two of Moscow, the United Kingdom and Eastern USA, or by reaching a combined production of 84 at the end of a round.</p>
+    <h3 style="margin-top:12px">Players</h3>
+    <div class="players">${TURN_ORDER.map(q => `<div class="row"><span class="chip" style="background:${POWER_COLOR[q]}">${POWER_NAME[q]}</span>
+      <span class="seg"><button data-p="${q}" data-c="human" class="${ctrl[q] === 'human' ? 'on' : ''}">Person</button><button data-p="${q}" data-c="ai" class="${ctrl[q] === 'ai' ? 'on' : ''}">Computer</button></span></div>`).join('')}</div>
     <h3 style="margin-top:12px">Optional rules</h3>
     ${opt('totalVictory', 'Total victory', 'A side must also hold all of its own capitals to win.')}
     ${opt('restrictedAttack', 'Restricted attack', 'The Soviet Union may not attack in the first round.')}
@@ -463,12 +521,16 @@ function showMenu() {
     ${opt('navalPlacementEnemyZones', 'Naval placement in enemy zones', 'New ships may be placed in sea zones holding enemy units.')}
     <div class="btns"><button class="go" id="newGame">New game</button>${saved && !saved.winner ? `<button id="cont">Continue (round ${saved.round}, ${POWER_NAME[TURN_ORDER[saved.turn]]})</button>` : ''}${G ? '<button id="back">Back to the board</button>' : ''}</div>`;
   $('dlgOv').hidden = false;
+  $('dlg').querySelectorAll<HTMLButtonElement>('button[data-p]').forEach(b => b.onclick = () => {
+    ctrl[b.dataset.p as Power] = b.dataset.c as 'human' | 'ai';
+    b.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
   $('dlg').querySelectorAll<HTMLInputElement>('input[data-o]').forEach(i => i.onchange = () => { o[i.dataset.o as keyof Options] = i.checked; });
-  $('newGame').onclick = () => { G = createGame(undefined, o); history = []; save(); $('dlgOv').hidden = true; newTurn(); render(); };
+  $('newGame').onclick = () => { G = createGame(undefined, o); history = []; ai.paused = false; save(); $('dlgOv').hidden = true; newTurn(); render(); };
   const cont = document.getElementById('cont');
-  if (cont) cont.onclick = () => { G = saved!; history = []; $('dlgOv').hidden = true; resetSelection(); render(); focusPower(currentPower(G)); if (G.decision) openBattle(G.decision.battle); };
+  if (cont) cont.onclick = () => { G = saved!; history = []; ai.paused = false; ai.queue = []; $('dlgOv').hidden = true; save(); resetSelection(); render(); focusPower(currentPower(G)); if (G.decision) openBattle(G.decision.battle); };
   const back = document.getElementById('back');
-  if (back) back.onclick = () => { $('dlgOv').hidden = true; };
+  if (back) back.onclick = () => { $('dlgOv').hidden = true; save(); render(); };
 }
 
 // ---------- start ----------

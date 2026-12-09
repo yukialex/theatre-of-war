@@ -22,7 +22,13 @@ npm test
 npm run map
 ```
 
+```bash
+npm run selfplay
+```
+
 `npm run map` rebuilds `src/data/map.json` from Natural Earth borders (via the `world-atlas` package). Territories, sea zones, canals and their owners are defined in `tools/build-map.mjs`; starting forces are in `src/engine/setup.ts`.
+
+`npm run selfplay` plays computer-only games and prints each power's production round by round; `SEEDS=1,2,3 ROUNDS=20` choose the games and their length.
 
 ## Deploy
 
