@@ -71,4 +71,8 @@ That gives, for free:
 - **Battles:** removes the cheapest pieces first while keeping one land unit to take the territory, and retreats when the odds fall below 30%.
 
 Known limits: in long computer-only games both sides can build huge infantry stacks and stall, and amphibious invasions of a well-defended island capital are rare.
-9. Polish: phones, save/load, undo, rules help.
+9. Polish: phones, save/load, undo, rules help. **first version done**
+   - Phones and tablets: the board sits above the side panel; on narrow screens the top bar shows only the current phase and the battle board shrinks to fit.
+   - Saves (`src/ui/saves.ts`): the game saves itself after every move; *Game → Save* keeps up to 12 named saves in the browser, or downloads a save file that *Load game → Open a save file* reads on any device. Save files are checked before loading.
+   - Undo (button or Ctrl+Z) takes back moves, purchases and placements that rolled no dice.
+   - Rules guide (`src/ui/rulesguide.ts`), sounds for dice and pieces (switchable in the Game menu), and purchases listed in the war diary.

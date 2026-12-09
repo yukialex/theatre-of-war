@@ -700,7 +700,12 @@ function endPhase(c: Ctx, p: Power) {
   if (s.winner) fail('The war is over.');
   switch (s.phase) {
     case 'research': s.phase = 'purchase'; break;
-    case 'purchase': s.phase = 'combatMove'; break;
+    case 'purchase': {
+      const bought = (Object.entries(s.purchases) as [Buyable, number][]).filter(([, n]) => n > 0);
+      if (bought.length) log(c, `${POWER_NAME[p]} buys ${bought.map(([k, n]) => `${n} ${k === 'ic' ? `industrial complex${n > 1 ? 'es' : ''}` : UNITS[k as UnitType].name.toLowerCase()}`).join(', ')}.`);
+      s.phase = 'combatMove';
+      break;
+    }
     case 'combatMove':
       s.phase = 'combat';
       createBattles(c, p);

@@ -47,7 +47,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--gold);
 .zone { cursor: pointer; fill: #ffffff00; }
 .zone:hover { fill: #ffffff22; }
 .lbl { pointer-events: none; font-family: 'Barlow Condensed', sans-serif; paint-order: stroke; stroke-linejoin: round; }
-.piece { cursor: grab; }
+.piece { cursor: grab; touch-action: none; }
 .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .card { background: var(--paper); border-radius: 8px; padding: 12px 14px; box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #fff6; }
 .mut { color: var(--mut); font-size: 13px; }
@@ -112,10 +112,45 @@ label.opt input { width: 18px; height: 18px; margin-top: 2px; }
   .app { height: auto; overflow: visible; }
   .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; overflow: visible; }
   .side { overflow: visible; }
-  .boardwrap { height: 64vh; }
+  .boardwrap { height: 62vh; height: 62dvh; min-height: 300px; }
+}
+@media (max-width: 700px) {
+  .top { gap: 6px 8px; padding: 6px 8px; }
+  .top h1 { display: none; }
+  .track span:not(.on) { display: none; }
+  .top button { padding: 4px 10px; min-height: 32px; }
+  .main { padding: 6px; gap: 8px; }
+  .boardwrap { padding: 4px; }
+  .board { inset: 4px; }
+  .zoom { right: 10px; top: 10px; }
+  .ov { padding: 6px; }
+  .dlg { padding: 12px; max-height: 96vh; }
+  .bside { grid-template-columns: 46px repeat(6, minmax(0, 1fr)); }
+  .bside > div { padding: 3px; min-height: 56px; }
+  .bside .hd { font-size: 10px; overflow-wrap: anywhere; hyphens: auto; padding: 3px 2px; }
+  .bunit svg { width: 30px; height: 30px; }
 }
 
 .seg { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid #8c7a4c; }
 .seg button { border: 0; border-radius: 0; box-shadow: none; padding: 4px 10px; background: var(--paper2); }
 .seg button.on { background: #3d3326; color: #fff; }
 .players .row { padding: 3px 0; }
+
+/* game menu, saves and rules */
+.menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 10px; }
+.menu button { min-height: 44px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.field input { font: inherit; padding: 8px; border: 1px solid #8c7a4c; border-radius: 6px; background: #fffdf5; }
+.slots { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.slot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--paper2); margin: 6px 0; }
+.slot .btns { margin: 0; flex-wrap: nowrap; }
+.filebtn { position: relative; overflow: hidden; display: inline-flex; align-items: center; padding: 6px 14px; min-height: 34px; border-radius: 6px; border: 1px solid #8c7a4c; background: var(--paper2); cursor: pointer; font-weight: 600; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.filebtn:focus-within { outline: 2px solid var(--gold); }
+.rtabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.rtabs button { padding: 4px 10px; min-height: 32px; }
+.rtabs button.on { background: #3d3326; color: #fff; }
+.rbody { max-width: 72ch; }
+.rbody li { margin: 4px 0; }
+.rt { border-collapse: collapse; width: 100%; }
+.rt td, .rt th { padding: 4px 8px; border-bottom: 1px solid #d3c49b; text-align: left; vertical-align: middle; }

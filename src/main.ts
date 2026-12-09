@@ -9,6 +9,9 @@ import { POWER_COLOR, pieceDefs, pieceIcon } from './ui/pieces';
 import { battleHtml, type BattleUi } from './ui/battle';
 import { rollHtml } from './ui/dice';
 import { actor, aiStep } from './ai/ai';
+import { type SaveFile, deleteSlot, downloadSave, listSlots, makeSave, readSaveFile, saveSlot, when } from './ui/saves';
+import { rulesHtml } from './ui/rulesguide';
+import { diceSound, placeSound, setSound, soundOn } from './ui/sound';
 
 // ---------- state ----------
 const SAVE_KEY = 'tow-classic-v1';
@@ -46,7 +49,8 @@ $('app').innerHTML = `
     <div class="track" id="track"></div>
     <span class="money" id="money"></span>
     <span class="sp"></span>
-    <button id="undo" title="Undo your last move">Undo</button>
+    <button id="undo" title="Undo your last move (Ctrl+Z)">Undo</button>
+    <button id="rulesBtn" title="Rules of the game">Rules</button>
     <button id="menu">Game</button>
   </header>
   <div class="main">
@@ -78,6 +82,7 @@ function exec(cmd: Command): boolean {
   const rolled = r.events.some(e => e.kind === 'dice');
   if (['move', 'load', 'unload', 'buy', 'place'].includes(cmd.t) && !rolled) history.push(G); else history = [];
   G = r.state;
+  if (cmd.t === 'move' || cmd.t === 'place' || cmd.t === 'unload' || cmd.t === 'load') placeSound();
   handleEvents(r.events);
   save();
   if (currentPower(G) !== before || G.round !== round) newTurn();
@@ -86,6 +91,7 @@ function exec(cmd: Command): boolean {
 }
 function handleEvents(ev: GameEvent[]) {
   const rolls = ev.filter(e => e.kind === 'dice' && e.roll).map(e => e.roll!);
+  if (rolls.length) diceSound(rolls.reduce((a, r) => a + r.dice.length, 0));
   if (ui.battle !== null) { ui.bui.rolls = rolls.length ? rolls : ui.bui.rolls; ui.bui.animate = rolls.length > 0; }
   else if (rolls.length) ui.sideRolls = rolls;
   for (const e of ev) if (e.kind === 'destroyed' && ui.battle === null) toast(e.text);
@@ -243,6 +249,11 @@ $('zin').onclick = () => { view.setZoom(view.zoom * 1.3); render(); };
 $('zout').onclick = () => { view.setZoom(view.zoom / 1.3); render(); };
 $('undo').onclick = () => { const prev = history.pop(); if (prev) { G = prev; resetSelection(); save(); render(); } };
 $('menu').onclick = () => showMenu();
+$('rulesBtn').onclick = () => showRules();
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); $('undo').click(); }
+  if (e.key === 'Escape' && !$('dlgOv').hidden && dlgClosable) { $('dlgOv').hidden = true; render(); }
+});
 
 // ---------- rendering ----------
 const PHASES: [GameState['phase'][], string][] = [
@@ -290,6 +301,7 @@ function aiMove() {
   if (cmd.t === 'battleStep' && ui.battle !== cmd.battle) { ui.battle = cmd.battle; ui.bui = { chosen: new Set(), rolls: [], animate: false }; $('battleOv').hidden = false; }
   G = r.state;
   handleEvents(r.events);
+  if (!ai.fast && (cmd.t === 'move' || cmd.t === 'place' || cmd.t === 'unload')) placeSound();
   if (cmd.t === 'move') ui.info = cmd.path[cmd.path.length - 1];
   else if (cmd.t === 'unload') ui.info = cmd.to;
   else if (cmd.t === 'place') ui.info = cmd.at;
@@ -491,10 +503,11 @@ function newTurn() {
   ai.queue = [];
   if (isAi(p)) { toast(`${POWER_NAME[p]} (computer) is playing.`); return; }
   if (TURN_ORDER.filter(q => !isAi(q)).length < 2) { focusPower(p); toast(`Your turn: ${POWER_NAME[p]}, round ${G.round}.`); return; }
+  $('dlg').classList.remove('wide');
   $('dlg').innerHTML = `<h2 style="color:${POWER_COLOR[p]}">${POWER_NAME[p]}</h2><p>Round ${G.round}. Pass the device to the ${POWER_NAME[p]} player.</p>
     <p class="mut">Treasury ${G.ipc[p]} IPCs · production ${nationalProduction(G, p)}${G.tech[p].length ? ' · weapons: ' + G.tech[p].map(t => TECH_NAME[t]).join(', ') : ''}</p>
     <div class="btns"><button class="go" id="go">Start turn</button></div>`;
-  $('dlgOv').hidden = false;
+  $('dlgOv').hidden = false; dlgClosable = false;
   $('go').onclick = () => { $('dlgOv').hidden = true; focusPower(p); pump(); };
 }
 function focusPower(p: Power) {
@@ -502,14 +515,104 @@ function focusPower(p: Power) {
   view.setZoom(Math.max(view.zoom, 2), [cap.x / MAP.w, cap.y / MAP.h]);
   render();
 }
-function showMenu() {
-  let saved: GameState | null = null;
-  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { saved = null; }
+let started = false;      // a game has been started or loaded in this visit
+let dlgClosable = false;  // Escape may close the dialog
+type MenuTab = 'home' | 'new' | 'save' | 'load';
+function openDlg(html: string, closable: boolean) {
+  $('dlg').innerHTML = html; $('dlg').classList.remove('wide'); $('dlgOv').hidden = false; dlgClosable = closable;
+  clearTimeout(ai.timer);
+}
+function closeDlg() { $('dlgOv').hidden = true; render(); }
+const backBtn = () => started ? '<button data-m="close">Back to the board</button>' : '<button data-m="new">Back</button>';
+function autosaved(): GameState | null {
+  try { const g = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as GameState | null; return g && g.version === 1 && !g.winner ? g : null; } catch { return null; }
+}
+function showMenu(tab: MenuTab = started ? 'home' : 'new') {
+  if (tab === 'home') {
+    openDlg(`<h2>Game</h2><p class="mut">Round ${G.round}, ${POWER_NAME[currentPower(G)]} to play. This game saves itself after every move.</p>
+      <div class="menu">
+        <button class="go" data-m="close">Back to the board</button>
+        <button data-m="save">Save game…</button>
+        <button data-m="load">Load game…</button>
+        <button data-m="new">New game…</button>
+        <button data-m="rules">Rules</button>
+        <button data-m="sound">Sound: ${soundOn() ? 'on' : 'off'}</button>
+      </div>`, true);
+  } else if (tab === 'new') newGameDlg();
+  else if (tab === 'save') {
+    const slots = listSlots();
+    openDlg(`<h2>Save game</h2>
+      <label class="field">Name<input id="saveName" maxlength="60" value="${esc(`Round ${G.round}, ${POWER_NAME[currentPower(G)]}`)}"></label>
+      <div class="btns"><button class="go" data-m="doSave">Save in this browser</button><button data-m="download">Download a save file</button></div>
+      <p class="mut">A save file can be opened later on any device with <b>Load game → Open a save file</b>.</p>
+      ${slots.length ? `<h3>Saved in this browser</h3>${slotList(slots, false)}` : ''}
+      <div class="btns">${started ? '<button data-m="home">Back</button>' : backBtn()}</div>`, true);
+  } else {
+    const slots = listSlots(), auto = autosaved();
+    openDlg(`<h2>Load game</h2>
+      ${auto ? `<div class="slot"><span><b>Last game played</b><br><span class="mut">Round ${auto.round}, ${POWER_NAME[TURN_ORDER[auto.turn]]} to play</span></span><button class="go" data-m="continue">Continue</button></div>` : ''}
+      ${slots.length ? slotList(slots, true) : '<p class="mut">No saved games in this browser yet.</p>'}
+      <div class="btns"><label class="filebtn">Open a save file…<input type="file" id="openFile" accept=".json,application/json"></label>${started ? '<button data-m="home">Back</button>' : backBtn()}</div>`, true);
+    ($('openFile') as HTMLInputElement).onchange = async e => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (!f) return;
+      const r = await readSaveFile(f);
+      if (typeof r === 'string') toast(r); else loadGame(r);
+    };
+  }
+}
+function slotList(slots: ReturnType<typeof listSlots>, load: boolean) {
+  return `<div class="slots">${slots.map(sl => `<div class="slot"><span><b>${esc(sl.name)}</b><br><span class="mut">${when(sl.savedAt)} · round ${sl.round}, ${POWER_NAME[sl.power]}${sl.file.game.winner ? ' · finished' : ''}</span></span>
+    <span class="btns">${load ? `<button class="go" data-m="loadSlot" data-id="${sl.id}">Load</button>` : ''}<button data-m="delSlot" data-id="${sl.id}" aria-label="Delete ${esc(sl.name)}">Delete</button></span></div>`).join('')}</div>`;
+}
+function loadGame(f: SaveFile) {
+  G = f.game; ctrl = { ...f.players };
+  history = []; ai.paused = false; ai.queue = []; started = true;
+  ui.battle = null; $('battleOv').hidden = true;
+  $('dlgOv').hidden = true; save(); resetSelection(); render(); focusPower(currentPower(G));
+  toast(`Loaded: ${f.name}`);
+  if (G.decision && !isAi(G.decision.by)) openBattle(G.decision.battle);
+}
+$('dlg').addEventListener('click', e => {
+  const b = (e.target as Element).closest('[data-m]') as HTMLElement | null;
+  if (!b) return;
+  if (b.tagName === 'A') e.preventDefault();
+  switch (b.dataset.m) {
+    case 'close': closeDlg(); break;
+    case 'home': showMenu('home'); break;
+    case 'new': showMenu('new'); break;
+    case 'save': showMenu('save'); break;
+    case 'load': showMenu('load'); break;
+    case 'rules': showRules(); break;
+    case 'sound': setSound(!soundOn()); showMenu('home'); break;
+    case 'doSave': {
+      const err = saveSlot(makeSave(G, ctrl, ($('saveName') as HTMLInputElement).value));
+      if (err) toast(err); else { toast('Game saved in this browser.'); showMenu('save'); }
+      break;
+    }
+    case 'download': downloadSave(makeSave(G, ctrl, ($('saveName') as HTMLInputElement).value)); break;
+    case 'continue': { const g = autosaved(); if (g) loadGame(makeSave(g, ctrl, 'last game')); break; }
+    case 'loadSlot': { const sl = listSlots().find(x => x.id === b.dataset.id); if (sl) loadGame(sl.file); break; }
+    case 'delSlot': {
+      const sl = listSlots().find(x => x.id === b.dataset.id);
+      if (sl && confirm(`Delete the save "${sl.name}"?`)) { deleteSlot(sl.id); showMenu(document.getElementById('openFile') ? 'load' : 'save'); }
+      break;
+    }
+  }
+});
+function showRules(section = 'goal') {
+  openDlg(`<h2>Rules</h2>${rulesHtml(section)}<div class="btns"><button class="go" data-m="${started ? 'close' : 'new'}">${started ? 'Back to the board' : 'Back'}</button></div>`, true);
+  $('dlg').querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.onclick = () => showRules(b.dataset.r));
+  $('dlg').classList.add('wide');
+}
+function newGameDlg() {
+  const auto = autosaved();
   const o: Options = { ...DEFAULT_OPTIONS };
   const opt = (k: keyof Options, label: string, note: string) => `<label class="opt"><input type="checkbox" data-o="${k}" ${o[k] ? 'checked' : ''}><span><b>${label}</b><br><span class="mut">${note}</span></span></label>`;
-  $('dlg').innerHTML = `<h2>Theatre of War 1942</h2>
-    <p>Spring 1942. Five powers fight for the world: the Soviet Union, Germany, the United Kingdom, Japan and the United States, in that order. Players take turns at this device, moving their own pieces.</p>
-    <p class="mut">The Allies win by capturing both Germany and Japan. The Axis win by holding two of Moscow, the United Kingdom and Eastern USA, or by reaching a combined production of 84 at the end of a round.</p>
+  openDlg(`<h2>Theatre of War 1942</h2>
+    <p>Spring 1942. Five powers fight for the world: the Soviet Union, Germany, the United Kingdom, Japan and the United States, in that order. Choose who plays each power: people take turns at this device.</p>
+    <p class="mut">The Allies win by capturing both Germany and Japan. The Axis win by holding two of Moscow, the United Kingdom and Eastern USA, or by reaching a combined production of 84 at the end of a round. <a href="#" data-m="rules">Read the rules</a>.</p>
+    ${!started && auto ? `<div class="slot"><span><b>Continue your last game</b><br><span class="mut">Round ${auto.round}, ${POWER_NAME[TURN_ORDER[auto.turn]]} to play</span></span><button class="go" data-m="continue">Continue</button></div>` : ''}
     <h3 style="margin-top:12px">Players</h3>
     <div class="players">${TURN_ORDER.map(q => `<div class="row"><span class="chip" style="background:${POWER_COLOR[q]}">${POWER_NAME[q]}</span>
       <span class="seg"><button data-p="${q}" data-c="human" class="${ctrl[q] === 'human' ? 'on' : ''}">Person</button><button data-p="${q}" data-c="ai" class="${ctrl[q] === 'ai' ? 'on' : ''}">Computer</button></span></div>`).join('')}</div>
@@ -519,18 +622,18 @@ function showMenu() {
     ${opt('axisTechStart', 'Axis weapons', 'Germany starts with Jet Power, Japan with Super Submarines.')}
     ${opt('noNewComplexes', 'No new complexes', 'Only the starting industrial complexes can be used.')}
     ${opt('navalPlacementEnemyZones', 'Naval placement in enemy zones', 'New ships may be placed in sea zones holding enemy units.')}
-    <div class="btns"><button class="go" id="newGame">New game</button>${saved && !saved.winner ? `<button id="cont">Continue (round ${saved.round}, ${POWER_NAME[TURN_ORDER[saved.turn]]})</button>` : ''}${G ? '<button id="back">Back to the board</button>' : ''}</div>`;
-  $('dlgOv').hidden = false;
+    <div class="btns"><button class="${started ? '' : 'go'}" id="newGame">${started ? 'Start a new game' : 'New game'}</button><button data-m="load">Load game…</button>${started ? '<button data-m="home">Back</button>' : ''}</div>
+    ${started ? '<p class="mut">Starting a new game replaces the game in progress. Save it first if you want to come back to it.</p>' : ''}`, started);
   $('dlg').querySelectorAll<HTMLButtonElement>('button[data-p]').forEach(b => b.onclick = () => {
     ctrl[b.dataset.p as Power] = b.dataset.c as 'human' | 'ai';
     b.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   });
   $('dlg').querySelectorAll<HTMLInputElement>('input[data-o]').forEach(i => i.onchange = () => { o[i.dataset.o as keyof Options] = i.checked; });
-  $('newGame').onclick = () => { G = createGame(undefined, o); history = []; ai.paused = false; save(); $('dlgOv').hidden = true; newTurn(); render(); };
-  const cont = document.getElementById('cont');
-  if (cont) cont.onclick = () => { G = saved!; history = []; ai.paused = false; ai.queue = []; $('dlgOv').hidden = true; save(); resetSelection(); render(); focusPower(currentPower(G)); if (G.decision) openBattle(G.decision.battle); };
-  const back = document.getElementById('back');
-  if (back) back.onclick = () => { $('dlgOv').hidden = true; save(); render(); };
+  $('newGame').onclick = () => {
+    G = createGame(undefined, o); history = []; ai.paused = false; ai.queue = []; started = true;
+    ui.battle = null; $('battleOv').hidden = true;
+    save(); $('dlgOv').hidden = true; newTurn(); render();
+  };
 }
 
 // ---------- start ----------
