@@ -200,7 +200,25 @@ function clickSpace(id: string) {
     }
     return;
   }
+  // a group is chosen and this space is not one of its destinations: say why
+  const chosen = selectedUnits();
+  if (chosen.length && id !== ui.sel && !G.units.some(u => u.at === id && u.owner === currentPower(G) && movable(u))) {
+    toast(whyNot(id, chosen)); ui.info = id; render(); return;
+  }
   selectSpace(id);
+}
+function whyNot(id: string, us: Unit[]): string {
+  const p = currentPower(G), o = isTerritory(id) ? G.owner[id] : null;
+  const nm = spaceName(id);
+  if (G.phase === 'combatMove' && o && SIDE[o] === SIDE[p] && !enemiesAt(G, id, p).length) {
+    return o === p ? `${nm} is already yours. Move units into your own territory in non-combat movement.`
+      : `${nm} belongs to your ally, ${POWER_NAME[o]}. Allies never attack each other; you can move there in non-combat movement.`;
+  }
+  const cmd: Command = ui.cargo ? { t: 'unload', units: us.map(u => u.id), to: id } : { t: 'move', units: us.map(u => u.id), path: [id] };
+  const near = ui.cargo ? coastOf(ui.sel!).has(id) : allNeighbors(ui.sel!).includes(id);
+  const r = near ? apply(G, cmd) : null;
+  if (r && !r.ok && r.error) return r.error;
+  return `${nm} is out of reach for these units this turn.`;
 }
 
 // ---------- board input: click, drag a piece to move, drag the board to pan ----------
