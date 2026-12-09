@@ -43,7 +43,8 @@ export class MapView {
   }
 
   setZoom(z: number, center?: [number, number]) {
-    const b = this.board, fit = Math.max(b.clientWidth / MAP.w, b.clientHeight / MAP.h);
+    // zooming out stops when the whole world is in view
+    const b = this.board, fit = Math.min(b.clientWidth / MAP.w, b.clientHeight / MAP.h);
     z = Math.max(fit, Math.min(3, z));
     const cx = center?.[0] ?? (b.scrollLeft + b.clientWidth / 2) / (MAP.w * this.zoom);
     const cy = center?.[1] ?? (b.scrollTop + b.clientHeight / 2) / (MAP.h * this.zoom);
