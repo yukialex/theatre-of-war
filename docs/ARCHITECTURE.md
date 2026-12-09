@@ -57,6 +57,6 @@ That gives, for free:
 1. Project set-up: Vite, TypeScript, Vitest, GitHub Pages workflow. **done**
 2. Map: sea zones, islands, canals, neutrals, set-up. **done**
 3–6. Rules engine with tests. **first version done** (31 tests)
-7. Board UI: pieces, drag and drop, battle board, animated dice.
+7. Board UI: pieces, drag and drop, battle board, animated dice, hot-seat hand-over, autosave, undo. **first version done**
 8. Computer player for the full rules.
 9. Polish: phones, save/load, undo, rules help.
