@@ -1,0 +1,32 @@
+{
+  "name": "theatre-of-war",
+  "version": "1.0.0",
+  "description": "A turn-based WWII grand strategy board game following the Classic 2nd edition rules, on its own map.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "map": "node tools/build-map.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yukialex/theatre-of-war.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yukialex/theatre-of-war/issues"
+  },
+  "homepage": "https://github.com/yukialex/theatre-of-war#readme",
+  "devDependencies": {
+    "@turf/turf": "^7.5.1",
+    "d3-contour": "^4.0.3",
+    "d3-geo": "^3.1.2",
+    "topojson-client": "^3.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9",
+    "world-atlas": "^2.0.2"
+  },
+  "private": true,
+  "type": "module"
+}

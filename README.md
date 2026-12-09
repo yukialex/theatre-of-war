@@ -1,28 +1,29 @@
 # Theatre of War 1942
 
-An original turn-based World War II grand strategy game that runs in the browser. Five powers (Soviet Union, Germany, Britain, Japan, United States) fight over 82 territories on a real world map.
+A turn-based World War II grand strategy board game for the browser. It follows the Classic (2nd edition) rules: five powers, a six-step turn, infantry, armor, fighters, bombers, AA guns, battleships, carriers, transports and submarines, weapons development, strategic bombing and amphibious assaults. The map, set-up and pieces are this project's own designs.
 
-## Play
+The full board is being built; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the plan and progress. The earlier prototype is in `public/poc/`.
 
-The game is a static page: `index.html` plus `map.json`. Serve the folder with any static web server, for example:
-
-```bash
-python3 -m http.server 8000
-```
-
-Then open http://localhost:8000. Opening `index.html` directly from disk will not work, because the page fetches `map.json`.
-
-- Each power can be played by a person (hot-seat on one device) or by the computer.
-- Turn phases: buy units, move and attack, resolve battles, place new units at a factory, collect production.
-- Units: infantry, tank, fighter, bomber, transport. Land units cross dotted sea lanes only on transports (2 per transport).
-- The Allies win by capturing Germany and Japan. The Axis win by holding two of Moscow, Britain and Eastern USA.
-- Hatched land is neutral and cannot be entered.
-- The game saves automatically in the browser's local storage.
-
-## Map data
-
-`map.json` is generated from [Natural Earth](https://www.naturalearthdata.com/) country borders (via the `world-atlas` package). Territory definitions, owners, production values and starting units live in `tools/build-map.js`. To rebuild:
+## Develop
 
 ```bash
-cd tools && npm install && npm run build
+npm install
 ```
+
+```bash
+npm run dev
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run map
+```
+
+`npm run map` rebuilds `src/data/map.json` from Natural Earth borders (via the `world-atlas` package). Territories, sea zones, canals and their owners are defined in `tools/build-map.mjs`; starting forces are in `src/engine/setup.ts`.
+
+## Deploy
+
+Pushing to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes the site to GitHub Pages. In the repository settings, Pages must be set to deploy from GitHub Actions.
