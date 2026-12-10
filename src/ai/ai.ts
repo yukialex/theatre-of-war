@@ -147,8 +147,12 @@ class Ctx {
     for (const tr of w.units) {
       if (tr.type !== 'tr' || !enemySide(tr.owner, this.p) || !near.has(tr.at)) continue;
       const cargo = w.units.filter(u => u.onTransport === tr.id).map(u => u.type);
-      if (cargo.length) out.push(...cargo);
-      else if ([...coastOf(tr.at)].some(c => w.units.some(u => u.at === c && u.owner === tr.owner && u.type === 'inf'))) out.push('inf', 'inf');
+      if (cargo.length) { out.push(...cargo); continue; }
+      // an empty transport can pick up 2 infantry or 1 armor from a coast beside it
+      const ashore = [...coastOf(tr.at)].flatMap(c => w.units.filter(u => u.at === c && u.owner === tr.owner && (u.type === 'inf' || u.type === 'arm')).map(u => u.type));
+      if (ashore.filter(t => t === 'inf').length >= 2) out.push('inf', 'inf');
+      else if (ashore.includes('arm')) out.push('arm');
+      else if (ashore.length) out.push('inf');
     }
     return out;
   }
@@ -161,13 +165,22 @@ class Ctx {
     return odds(th, def, foe ? w.tech[foe] : [], w.tech[this.p], true, 80).win;
   }
   /** the capital's defenders that must stay home: the fewest, strongest first, that keep the risk low */
+  /** defenders that stay home: at the capital, and (with a looser limit) at every other own factory */
   capitalGuard(limit = 0.12): Set<number> {
-    const cap = CAPITAL[this.p], w = this.w;
-    if (w.owner[cap] !== this.p) return new Set();
+    const out = new Set<number>();
+    for (const t of Object.keys(this.w.ic)) {
+      if (this.w.owner[t] !== this.p) continue;
+      const cap = t === CAPITAL[this.p];
+      for (const id of this.guardOf(t, cap ? limit : Math.max(limit, 0.3), cap)) out.add(id);
+    }
+    return out;
+  }
+  guardOf(cap: string, limit: number, capital: boolean): Set<number> {
+    const w = this.w;
     const here = w.units.filter(u => u.at === cap && u.owner === this.p && !u.onTransport && u.type !== 'aa')
       .sort((a, b) => defenseValue(b.type, w.tech[this.p]) - defenseValue(a.type, w.tech[this.p]) || UNITS[a.type].cost - UNITS[b.type].cost);
     const th = this.threatUnits(cap);
-    if (!th.some(isLand)) return new Set();
+    if (!th.some(isLand)) return new Set(here.slice(0, this.transportsNear(cap) ? Math.min(capital ? 2 : 1, here.length) : 0).map(u => u.id));
     const others = w.units.filter(u => u.at === cap && (u.owner !== this.p || u.type === 'aa') && !enemySide(u.owner, this.p)).map(u => u.type);
     const foe = w.units.find(u => enemySide(u.owner, this.p))?.owner;
     // binary search on how many to keep
@@ -177,7 +190,14 @@ class Ctx {
       const r = odds(th, [...others, ...here.slice(0, mid).map(u => u.type)], foe ? w.tech[foe] : [], w.tech[this.p], true, 100).win;
       if (r <= limit) hi = mid; else lo = mid + 1;
     }
-    return new Set(here.slice(0, lo).map(u => u.id));
+    // never leave the capital with fewer than two defenders while enemy transports are in reach
+    const keep = Math.min(here.length, Math.max(lo, this.transportsNear(cap) ? (capital ? 2 : 1) : 0));
+    return new Set(here.slice(0, keep).map(u => u.id));
+  }
+  transportsNear(t: string, w = this.w): boolean {
+    const near = new Set<string>();
+    for (const z of coastOf(t)) for (const x of Object.keys(spaceDistSea(z, 3))) near.add(x);
+    return w.units.some(u => u.type === 'tr' && enemySide(u.owner, this.p) && near.has(u.at));
   }
   /** rough attack strength the enemy could bring against a territory next turn */
   threat(t: string, w = this.w): number {

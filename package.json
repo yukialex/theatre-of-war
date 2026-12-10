@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "map": "node tools/build-map.mjs",
-    "selfplay": "SELFPLAY=1 vitest run"
+    "selfplay": "SELFPLAY=1 vitest run selfplay",
+    "balance": "SELFPLAY=1 vitest run balance"
   },
   "repository": {
     "type": "git",

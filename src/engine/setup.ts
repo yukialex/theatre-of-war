@@ -7,13 +7,13 @@ import { TURN_ORDER } from './rules';
 // A fighter listed in a sea zone with a carrier starts on that carrier.
 const SETUP: Record<Power, Record<string, string>> = {
   SU: {
-    mos: 'i4 a1 f1 g1', arc: 'i2', bal: 'i1', bel: 'i2', ukr: 'i3 a1', stg: 'i1 a1', cau: 'i3 a1 g1', vol: 'i1', ura: 'i1', wsi: 'i1',
+    mos: 'i6 a2 f1 g1', arc: 'i3', bal: 'i1', bel: 'i2', ukr: 'i3 a1', stg: 'i1 a1', cau: 'i3 a1 f1 g1', vol: 'i1', ura: 'i1', wsi: 'i1',
     sfe: 'i2', kaz: 'i1', cas: 'i1', yak: 'i1', kam: 'i1',
     z44: 's1 t1',
   },
   GE: {
-    ger: 'i4 a2 f1 b1 g1', fra: 'i3 a1 f1 g1', ita: 'i2 a1 f1 g1', pol: 'i5 a2',
-    hun: 'i3 a2 f1', nor: 'i2 f1', fin: 'i2', yug: 'i1', gre: 'i1', lib: 'i1 a1', alg: 'i1',
+    ger: 'i4 a2 f2 b1 g1', fra: 'i3 a1 f1 g1', ita: 'i2 a1 f1 g1', pol: 'i5 a2',
+    hun: 'i3 a2 f1', nor: 'i2 f1', fin: 'i2', yug: 'i1', gre: 'i1', lib: 'i2 a1', alg: 'i2',
     z46: 't1 s1', z66: 'B1 t1', z57: 's1',
   },
   UK: {
@@ -22,8 +22,8 @@ const SETUP: Record<Power, Record<string, string>> = {
     z45: 'B1 t1', z52: 't1', z67: 's1', z34: 'C1 f1 t1', z15: 't1',
   },
   JP: {
-    jpn: 'i4 a1 f2 b1 g1', man: 'i3 a1 f1 g1', kor: 'i2', cco: 'i3 a1 f1', for: 'i1', phi: 'i2', ich: 'i2 f1',
-    sia: 'i1', bur: 'i2', mal: 'i1', bor: 'i1', jav: 'i2', cel: 'i1', car: 'i1', msh: 'i1', gua: 'i1', wak: 'i1',
+    jpn: 'i4 a1 f2 b1 g1', man: 'i5 a2 f1 g1', kor: 'i2', cco: 'i4 a2 f1', for: 'i1', phi: 'i3', ich: 'i2 a1 f1',
+    sia: 'i1', bur: 'i2', mal: 'i1', bor: 'i2', jav: 'i3', cel: 'i2', car: 'i1', msh: 'i1', gua: 'i1', wak: 'i1',
     z21: 'B1 t1 s1', z23: 'C1 f2 t1', z26: 's1', z27: 't1',
   },
   US: {

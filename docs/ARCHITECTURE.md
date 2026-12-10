@@ -76,3 +76,18 @@ Known limits: in long computer-only games both sides can build huge infantry sta
    - Saves (`src/ui/saves.ts`): the game saves itself after every move; *Game → Save* keeps up to 12 named saves in the browser, or downloads a save file that *Load game → Open a save file* reads on any device. Save files are checked before loading.
    - Undo (button or Ctrl+Z) takes back moves, purchases and placements that rolled no dice.
    - Rules guide (`src/ui/rulesguide.ts`), sounds for dice and pieces (switchable in the Game menu), and purchases listed in the war diary.
+
+## Balance
+
+The map and starting forces are this game's own; the rules are Classic. Balance is checked by measurement with `npm run balance` (computer-only games), aiming for: no capital lost in the first rounds, the Axis share of production staying near its starting 43%, and each power keeping roughly its starting production.
+
+| Check (20 games, 12 rounds) | Before | After |
+| --- | --- | --- |
+| Moscow lost | 11 games, from round 6 | 3 games, from round 7 |
+| Eastern USA lost | 2 games, round 5 | none |
+| Axis share of production at round 12 | 31% | 37% |
+| Japan's production at round 12 | about 10 | about 25 |
+
+Changes: the Soviet start grew (2 infantry and 1 armor in Moscow, 1 infantry in Archangel, 1 fighter in the Caucasus); Japan has more troops on the mainland (Manchuria, Coastal China, Indochina) and in the island garrisons; Germany has a second fighter at home and stronger North African garrisons. The computer player now counts any land unit beside an enemy transport as a threat, keeps at least two defenders in its capital while enemy transports are in reach, and guards every territory with one of its factories.
+
+Known limit: computer players rarely finish off a capital, so most computer-only games are still undecided after 12 rounds, and Allied wins are rare in them. That says more about the computer player's endgame than about the setup.
