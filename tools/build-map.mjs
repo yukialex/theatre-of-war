@@ -13,8 +13,28 @@ const world = require('world-atlas/countries-50m.json');
 const landTopo = require('world-atlas/land-50m.json');
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// A ring that crosses the antimeridian (Russia's Chukotka, the Aleutians, Fiji) jumps from 180 to -180;
+// clipping it flat would add edges right around the globe and cut bands out of the land.
+// Unwrap such rings eastward, then split them back into two halves on either side of 180.
+function splitAntimeridian(f) {
+  const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  if (!polys.some(p => p.some(r => r.some((pt, k) => k && Math.abs(pt[0] - r[k - 1][0]) > 180)))) return f;
+  const out = [];
+  for (const p of polys) {
+    const crosses = p[0].some((pt, k) => k && Math.abs(pt[0] - p[0][k - 1][0]) > 180);
+    if (!crosses) { out.push(p); continue; }
+    const shifted = turf.polygon(p.map(r => r.map(([x, y]) => [x < 0 ? x + 360 : x, y])));
+    for (const [box, dx] of [[[0, -90, 180, 90], 0], [[180, -90, 360, 90], -360]]) {
+      const part = turf.intersect(turf.featureCollection([shifted, turf.bboxPolygon(box)]));
+      if (!part) continue;
+      const pp = part.geometry.type === 'Polygon' ? [part.geometry.coordinates] : part.geometry.coordinates;
+      for (const q of pp) out.push(q.map(r => r.map(([x, y]) => [Math.max(-180, Math.min(180, x + dx)), y])));
+    }
+  }
+  return { ...f, geometry: { type: 'MultiPolygon', coordinates: out } };
+}
 const C = {};
-for (const f of topo.feature(world, world.objects.countries).features) C[f.properties.name] = f;
+for (const f of topo.feature(world, world.objects.countries).features) C[f.properties.name] = splitAntimeridian(f);
 const R = 'Russia', CN = 'China', ID = 'Indonesia', US = 'United States of America';
 
 // [id, name, owner, income, original factory, parts]   part: "Country" | ["Country", [w,s,e,n]] | {pt:[lon,lat]}
@@ -279,8 +299,14 @@ const simp = f => {
     if (d3.geoArea(p) > 2 * Math.PI) p = turf.rewind(p, { reverse: false });
     return p.geometry.coordinates;
   }).filter(c => d3.geoArea({ type: 'Polygon', coordinates: c }) < 2 * Math.PI);
-  const r = turf.multiPolygon(fixed);
-  return r;
+  // long straight edges (territory cuts along a parallel) get a point every half degree, so they are drawn
+  // along the parallel; two end points alone become a great-circle arc that bows poleward and leaves slivers
+  const dense = fixed.map(poly => poly.map(ring => ring.flatMap((pt, k) => {
+    if (!k) return [pt];
+    const [x0, y0] = ring[k - 1], n = Math.ceil(Math.max(Math.abs(pt[0] - x0), Math.abs(pt[1] - y0)) / .5);
+    return Array.from({ length: n }, (_, m) => [x0 + (pt[0] - x0) * (m + 1) / n, y0 + (pt[1] - y0) * (m + 1) / n]);
+  })));
+  return turf.multiPolygon(dense);
 };
 // label point = cell deepest inside a region (distance transform by BFS)
 function deepest(test) {
