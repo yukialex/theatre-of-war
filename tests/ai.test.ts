@@ -26,14 +26,19 @@ describe('computer player', () => {
     for (const seed of [3, 11]) {
       let s: GameState = createGame(seed);
       let q: Command[] = [];
-      let n = 0;
+      let n = 0, dice = 0;
       while (!s.winner && s.round <= 6) {
         const r = aiStep(s, q);
         expect(r, `stuck in ${s.phase}`).not.toBeNull();
+        // every battle die hits exactly when it shows the unit's number or less
+        for (const e of r!.events) if (e.kind === 'dice' && e.roll && /fires/.test(e.roll.label)) {
+          for (const d of e.roll.dice) { expect(d.value).toBeGreaterThanOrEqual(1); expect(d.value).toBeLessThanOrEqual(6); expect(d.hit).toBe(d.value <= d.need); dice++; }
+        }
         s = r!.state; q = r!.queue;
         expect(++n).toBeLessThan(5000);
       }
       expect(s.round > 6 || s.winner).toBeTruthy();
+      expect(dice).toBeGreaterThan(100);
     }
   }, 120000);
 });

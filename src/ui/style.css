@@ -94,18 +94,20 @@ label.opt input { width: 18px; height: 18px; margin-top: 2px; }
 .tray { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; min-height: 80px; background: radial-gradient(ellipse at 50% 40%, #2f6b45, #1c4a2d); box-shadow: inset 0 3px 12px #000a; color: #e9f2e4; }
 .tray .lab { font-size: 13px; font-weight: 600; }
 .dice { display: flex; flex-wrap: wrap; gap: 8px; perspective: 600px; }
-.die { width: 30px; height: 30px; position: relative; transform-style: preserve-3d; }
-.die .f { position: absolute; inset: 0; border-radius: 6px; background: #f8f4ea; box-shadow: inset 0 0 0 1px #0002, inset 0 -3px 4px #0002; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; }
+.die { width: 30px; height: 30px; position: relative; }
+.die .f { position: absolute; inset: 0; border-radius: 6px; background: #f8f4ea; box-shadow: inset 0 0 0 1px #0002, inset 0 -3px 4px #0002, 0 2px 3px #0005; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; }
 .die.att .f { background: #f8f4ea; } .die.def .f { background: #e8e1cc; }
 .die .f i { width: 5px; height: 5px; border-radius: 50%; background: #222; place-self: center; }
 .die.hit .f { background: #c93b2b; } .die.hit .f i { background: #fff; }
-.die .f1 { transform: translateZ(15px); } .die .f6 { transform: rotateY(180deg) translateZ(15px); }
-.die .f2 { transform: rotateY(90deg) translateZ(15px); } .die .f5 { transform: rotateY(-90deg) translateZ(15px); }
-.die .f3 { transform: rotateX(90deg) translateZ(15px); } .die .f4 { transform: rotateX(-90deg) translateZ(15px); }
-.die.roll { animation: tumble .9s cubic-bezier(.2, .7, .3, 1) both; }
-@keyframes tumble { from { transform: translate(-40px, -30px) rotateX(720deg) rotateY(540deg) rotateZ(180deg); opacity: .2; } }
-.die .need { position: absolute; bottom: -14px; left: 0; right: 0; text-align: center; font-size: 10px; color: #cfe3cf; transform: none; }
-@media (prefers-reduced-motion: reduce) { .die.roll { animation: none; } }
+.die.roll .f { animation: tumble .8s cubic-bezier(.2, .7, .3, 1) both; animation-delay: inherit; }
+@keyframes tumble {
+  0% { transform: translate(-70px, -26px) rotate(-620deg) scale(.7); opacity: 0; }
+  45% { transform: translate(-18px, 6px) rotate(-150deg) scale(1.05); opacity: 1; }
+  70% { transform: translate(-4px, -3px) rotate(-30deg); }
+  100% { transform: none; }
+}
+.die .need { position: absolute; bottom: -14px; left: 0; right: 0; text-align: center; font-size: 10px; color: #cfe3cf; }
+@media (prefers-reduced-motion: reduce) { .die.roll .f { animation: none; } }
 
 @media (max-width: 980px) {
   body { overflow: auto; }
